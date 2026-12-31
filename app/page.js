@@ -1,4 +1,5 @@
 import Chapter from "@/components/Chapter";
+import Cover from "@/components/Cover";
 import { Opening, Courting, Inspection, CatchRats, Procession } from "@/components/Games";
 import Wishes from "@/components/Wishes";
 import PhotoStrip from "@/components/PhotoStrip";
@@ -9,6 +10,7 @@ import { CONFIG } from "@/lib/config";
 export default function Home() {
   return (
     <main>
+      <Cover />
       <header className="hero">
         {/* <p>Trăm năm tình viên mãn</p> */}
         <h1>Mèo rước Dê</h1>

@@ -9,13 +9,32 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const OUTSIDE = "Nếu đang xem trong Zalo, Facebook hoặc trình duyệt bên trong VS Code, hãy mở bằng Chrome, Edge hay Safari.";
 
+const ASK =
+  "Trình duyệt chưa được phép dùng camera. Bấm biểu tượng bên trái địa chỉ web (hoặc hình camera bên phải), chọn “Cho phép”, rồi tải lại trang.";
+
+const WAITING = "Trình duyệt đang chờ bạn cho phép camera. Hãy bấm “Cho phép” ở hộp hỏi hoặc ở biểu tượng cạnh địa chỉ web.";
+
 function cameraProblem(err) {
   if (err.name === "NotAllowedError")
-    return `Camera đang bị chặn. Bấm biểu tượng cạnh địa chỉ web, cho phép Camera rồi tải lại trang. ${OUTSIDE}`;
+    return `${ASK} ${OUTSIDE}`;
   if (err.name === "NotFoundError") return "Không tìm thấy camera trên máy này. Bạn bấm “Chọn ảnh” nhé.";
   if (err.name === "NotReadableError")
     return "Camera đang bị ứng dụng khác dùng (Zalo, Zoom, Teams…). Tắt ứng dụng đó rồi thử lại.";
   return `Không mở được camera (${err.name}). ${OUTSIDE}`;
+}
+
+// Ảnh thu nhỏ của từng khung để khách chọn.
+function Thumb({ id, art }) {
+  const ref = useRef(null);
+  const { w, h } = FRAMES[id];
+  const height = 110;
+  useEffect(() => {
+    if (!art) return;
+    const ctx = ref.current.getContext("2d");
+    ctx.setTransform(ref.current.height / h, 0, 0, ref.current.height / h, 0, 0);
+    drawFrame(ctx, id, [], art, getComputedStyle(document.body).fontFamily);
+  }, [id, art, h]);
+  return <canvas ref={ref} width={(height * 2 * w) / h} height={height * 2} style={{ height }} />;
 }
 
 export default function Booth() {
@@ -40,6 +59,9 @@ export default function Booth() {
   const video = useRef(null);
   const stream = useRef(null);
   const drag = useRef(null);
+  const liveSlot = useRef(null);
+  const liveFrame = useRef(null);
+  const request = useRef(0); // đánh số lượt mở camera, lượt cũ về muộn thì bỏ
 
   const { w, h, slots } = FRAMES[frame];
   const need = slots.length;
@@ -59,10 +81,10 @@ export default function Booth() {
   }, []);
 
   const paint = useCallback(
-    (highlight) => {
+    (highlight, live) => {
       if (!art || !canvas.current) return;
       const ctx = canvas.current.getContext("2d");
-      drawFrame(ctx, frame, shots, art, getComputedStyle(document.body).fontFamily);
+      drawFrame(ctx, frame, live ? [...shots, live] : shots, art, getComputedStyle(document.body).fontFamily);
       for (const s of stickers) {
         const img = art[s.kind];
         const height = (s.size * img.height) / img.width;
@@ -101,15 +123,17 @@ export default function Booth() {
   useEffect(() => paint(selected), [selected, paint]);
 
   function stopCamera() {
+    request.current++;
     stream.current?.getTracks().forEach((t) => t.stop());
     stream.current = null;
     setCamera(false);
+    setOpening(false);
   }
-  useEffect(() => () => stream.current?.getTracks().forEach((t) => t.stop()), []);
 
   async function openCamera(mode = facing) {
     setCameraError("");
     stopCamera();
+    const id = request.current;
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraError(
         window.isSecureContext
@@ -119,40 +143,82 @@ export default function Booth() {
       return;
     }
     setOpening(true);
+    // Có khi trình duyệt chỉ hiện biểu tượng nhỏ xin quyền rồi đứng chờ.
+    const slow = setTimeout(() => id === request.current && setCameraError(WAITING), 4000);
     try {
-      stream.current = await navigator.mediaDevices.getUserMedia({
+      const media = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: mode, width: { ideal: 1920 }, height: { ideal: 1440 } },
         audio: false,
       });
+      if (id !== request.current) {
+        // Khách đã rời trang hoặc chọn ảnh khác trong lúc chờ: tắt ngay, không để camera bật ngầm.
+        media.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      stream.current = media;
+      setCameraError("");
       setFacing(mode);
       setCamera(true);
     } catch (err) {
-      setCameraError(cameraProblem(err));
+      if (id === request.current) setCameraError(`${cameraProblem(err)} (mã lỗi: ${err.name})`);
+    } finally {
+      clearTimeout(slow);
+      if (id === request.current) setOpening(false);
     }
-    setOpening(false);
   }
+
+  // Vào trang là mở camera luôn. Trình duyệt tự hỏi quyền nếu chưa được cấp.
+  useEffect(() => {
+    openCamera("user");
+    return () => stopCamera();
+  }, []);
 
   useEffect(() => {
     const v = video.current;
     if (!camera || !v) return;
     v.srcObject = stream.current;
     v.play().catch(() => {});
-    v.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [camera]);
 
-  function snap() {
-    const v = video.current;
-    const shot = document.createElement("canvas");
-    shot.width = v.videoWidth;
-    shot.height = v.videoHeight;
-    const ctx = shot.getContext("2d");
-    if (facing === "user") {
-      ctx.translate(shot.width, 0);
-      ctx.scale(-1, 1);
-    }
-    ctx.drawImage(v, 0, 0);
-    return shot;
-  }
+  // Đưa khung hình camera vào canvas, lật gương nếu là camera trước.
+  const grabFrame = useCallback(
+    (target) => {
+      const v = video.current;
+      if (!v?.videoWidth) return null;
+      const scale = Math.min(1, 1600 / v.videoWidth);
+      const width = Math.round(v.videoWidth * scale);
+      const height = Math.round(v.videoHeight * scale);
+      if (target.width !== width || target.height !== height) {
+        target.width = width;
+        target.height = height;
+      }
+      const ctx = target.getContext("2d");
+      const mirror = facing === "user";
+      ctx.setTransform(mirror ? -1 : 1, 0, 0, 1, mirror ? width : 0, 0);
+      ctx.drawImage(v, 0, 0, width, height);
+      return target;
+    },
+    [facing]
+  );
+
+  // Camera đang mở thì vẽ lại liên tục để khách thấy mình ngay trong khung.
+  useEffect(() => {
+    if (!camera || !art) return;
+    liveFrame.current ||= document.createElement("canvas");
+    let id;
+    const loop = () => {
+      paint(selected, grabFrame(liveFrame.current));
+      id = requestAnimationFrame(loop);
+    };
+    loop();
+    return () => cancelAnimationFrame(id);
+  }, [camera, art, paint, selected, grabFrame]);
+
+  // Cuộn tới ô đang chụp.
+  useEffect(() => {
+    // Khung 1 ảnh chỉ cuộn vừa đủ thấy, để không che mất dãy chọn khung.
+    if (camera) liveSlot.current?.scrollIntoView({ block: need > 1 ? "center" : "nearest", behavior: "smooth" });
+  }, [camera, frame, shots.length]);
 
   async function shoot() {
     setShooting(true);
@@ -164,7 +230,7 @@ export default function Booth() {
       }
       setCount(0);
       if (!stream.current || !video.current?.videoWidth) break;
-      taken = [...taken, snap()];
+      taken = [...taken, grabFrame(document.createElement("canvas"))];
       setShots(taken);
       await wait(600);
     }
@@ -180,6 +246,7 @@ export default function Booth() {
       const images = await Promise.all(files.map((f) => loadImage(URL.createObjectURL(f))));
       setShots((old) => [...(old.length >= need ? [] : old), ...images].slice(0, need));
       stopCamera();
+      setCameraError("");
       setStatus("");
     } catch {
       setStatus("Ảnh này không đọc được, thử ảnh khác nhé.");
@@ -215,6 +282,8 @@ export default function Booth() {
   }
 
   const current = stickers.find((s) => s.id === selected);
+  const [sx, sy, sw, sh] = slots[Math.min(shots.length, need - 1)];
+  const percent = (value, total) => `${(value / total) * 100}%`;
 
   function download() {
     const a = document.createElement("a");
@@ -257,33 +326,55 @@ export default function Booth() {
     <main className="booth">
       <h1>📷 Photobooth</h1>
 
-      <div className="row">
+      <div className="frames">
         {Object.entries(FRAMES).map(([id, f]) => (
-          <button key={id} className={`btn ghost ${frame === id ? "picked" : ""}`} onClick={() => setFrame(id)} disabled={shooting}>
-            {f.label}
+          <button key={id} className={frame === id ? "picked" : ""} onClick={() => setFrame(id)} disabled={shooting}>
+            <Thumb id={id} art={art} />
+            <small>{f.label}</small>
           </button>
         ))}
       </div>
 
-      {camera && (
-        <div className="viewfinder" style={{ aspectRatio: `${slots[0][2]} / ${slots[0][3]}` }}>
-          <video ref={video} autoPlay playsInline muted className={facing === "user" ? "mirror" : ""} />
-          {count > 0 && <b className="count">{count}</b>}
-        </div>
-      )}
+      {/* Video chỉ làm nguồn hình, khách nhìn thấy nó bên trong khung. */}
+      <video ref={video} autoPlay playsInline muted className="source" />
 
-      <div className="row">
+      <div className="stage" style={{ width: `min(100%, 460px, calc(${frame === "dai-4" ? 130 : 72}vh * ${w / h}))` }}>
+        <canvas
+          ref={canvas}
+          width={w}
+          height={h}
+          style={{ touchAction: stickers.length ? "none" : "auto" }}
+          onPointerDown={grab}
+          onPointerMove={move}
+          onPointerUp={() => (drag.current = null)}
+          onPointerCancel={() => (drag.current = null)}
+        />
+        {camera && (
+          <div ref={liveSlot} className="live" style={{ left: percent(sx, w), top: percent(sy, h), width: percent(sw, w), height: percent(sh, h) }}>
+            {count > 0 && <b className="count">{count}</b>}
+          </div>
+        )}
+      </div>
+
+      <div className="controls">
         {camera ? (
           <>
             <button className="btn" onClick={shoot} disabled={shooting}>
-              {shooting ? `Đang chụp ${Math.min(shots.length + 1, need)}/${need}` : need > 1 ? `📸 Chụp ${ready ? need : need - shots.length} tấm` : "📸 Chụp (3 giây)"}
+              {shooting ? `Đang chụp ${Math.min(shots.length + 1, need)}/${need}` : need > 1 ? `📸 Chụp ${need - shots.length} tấm` : "📸 Chụp (3 giây)"}
             </button>
             <button className="btn ghost" onClick={() => openCamera(facing === "user" ? "environment" : "user")} disabled={shooting}>
               🔄 Đổi camera
             </button>
           </>
         ) : (
-          <button className="btn" onClick={() => openCamera()} disabled={opening}>
+          <button
+            className="btn"
+            disabled={opening}
+            onClick={() => {
+              if (ready) setShots([]);
+              openCamera();
+            }}
+          >
             🎥 {opening ? "Đang mở camera…" : ready ? "Chụp lại" : shots.length ? "Chụp tiếp" : "Mở camera"}
           </button>
         )}
@@ -295,19 +386,17 @@ export default function Booth() {
           <button className="btn ghost" onClick={() => setShots([])}>🗑️ Bỏ ảnh</button>
         )}
       </div>
-      {cameraError && <p className="error" role="alert">{cameraError}</p>}
+      {cameraError && (
+        <>
+          <p className="error" role="alert">{cameraError}</p>
+          {/* Trên điện thoại, ô này mở thẳng app camera, không cần quyền của trang web. */}
+          <label className="btn">
+            📱 Chụp bằng camera của máy
+            <input type="file" accept="image/*" capture="user" onChange={pick} hidden />
+          </label>
+        </>
+      )}
       {need > 1 && shots.length > 0 && !ready && <p>Đã có {shots.length}/{need} tấm, thêm nữa nhé.</p>}
-
-      <canvas
-        ref={canvas}
-        width={w}
-        height={h}
-        className={frame === "dai-4" ? "strip" : ""}
-        onPointerDown={grab}
-        onPointerMove={move}
-        onPointerUp={() => (drag.current = null)}
-        onPointerCancel={() => (drag.current = null)}
-      />
 
       <p>Chạm để thêm sticker, kéo trên ảnh để đặt chỗ:</p>
       <div className="row">

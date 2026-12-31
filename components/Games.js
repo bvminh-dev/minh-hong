@@ -1,36 +1,27 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Art from "./Art";
+import { OPEN_EVENT } from "./Cover";
 import { GONG_BEATS, playGong, playHorn, playCrackers } from "@/lib/sound";
-
-const inView = (el) => {
-  const box = el.getBoundingClientRect();
-  return box.bottom > 80 && box.top < innerHeight - 80;
-};
 
 const GONG_WORDS = ["Keng!", "Keng keng!", "KENGGG! 🎉"];
 
+let unrolled = false; // đã mở một lần thì quay lại trang chủ vẫn để mở
+
 export function Opening() {
+  const [open, setOpen] = useState(() => unrolled);
   const [hits, setHits] = useState(0);
-  const [muted, setMuted] = useState(false);
   const [beat, setBeat] = useState(0);
-  const banner = useRef(null);
-  const gong = useRef(null);
-  const opened = useRef(false);
   const timers = useRef([]);
   const soundUntil = useRef(0);
 
   const strike = useCallback(() => {
     if (Date.now() < soundUntil.current) return; // đang kêu dở thì không chồng thêm
-    // Trình duyệt chỉ cho phát tiếng sau khi khách đã chạm vào trang.
-    const allowed = navigator.userActivation?.hasBeenActive ?? true;
-    if (allowed) {
-      playGong(0.18); // chờ dùi chạm mặt chiêng
-      soundUntil.current = Date.now() + 2000;
-    }
-    setMuted(!allowed);
-    opened.current = true;
+    playGong(0.18); // chờ dùi chạm mặt chiêng
+    soundUntil.current = Date.now() + 2000;
     setHits((n) => n + 1);
+    unrolled = true;
+    setOpen(true);
     timers.current.forEach(clearTimeout);
     setBeat(0);
     timers.current = GONG_BEATS.slice(1).map((time, i) =>
@@ -43,34 +34,15 @@ export function Opening() {
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
-  // Kéo xuống là chiêng tự gõ và tranh mở, chỉ một lần.
+  // Mở bìa thiệp là chiêng tự gõ, tranh tự bung.
   useEffect(() => {
-    const onScroll = () => {
-      if (!opened.current && scrollY > 20 && inView(banner.current)) strike();
-    };
-    addEventListener("scroll", onScroll, { passive: true });
-    return () => removeEventListener("scroll", onScroll);
+    addEventListener(OPEN_EVENT, strike);
+    return () => removeEventListener(OPEN_EVENT, strike);
   }, [strike]);
-
-  // Chưa phát được tiếng thì gõ lại ở cú chạm đầu tiên.
-  useEffect(() => {
-    if (!muted) return;
-    const unlock = (e) => {
-      setMuted(false);
-      // Chạm đúng vào chiêng thì nút chiêng tự gõ, khỏi gõ hai lần.
-      if (!gong.current.contains(e.target) && inView(banner.current)) strike();
-    };
-    addEventListener("pointerup", unlock, { once: true });
-    addEventListener("keydown", unlock, { once: true });
-    return () => {
-      removeEventListener("pointerup", unlock);
-      removeEventListener("keydown", unlock);
-    };
-  }, [muted, strike]);
 
   return (
     <>
-      <div ref={banner} className={`scroll-banner ${hits ? "open" : ""}`}>
+      <div className={`scroll-banner ${open ? "open" : ""}`}>
         <span className="rod" />
         <div className="paper">
           <div className="couple">
@@ -81,16 +53,14 @@ export function Opening() {
         </div>
         <span className="rod" />
       </div>
-      <button ref={gong} className="gong" onClick={strike} aria-label="Gõ chiêng">
+      <button className="gong" onClick={strike} aria-label="Gõ chiêng">
         <span key={hits} className={hits ? "struck" : ""}>
           <i className="disc" />
           <i className="mallet" />
           {hits > 0 && <b className="boong" style={{ fontSize: `${1.2 + beat * 0.3}rem` }}>{GONG_WORDS[beat]}</b>}
         </span>
       </button>
-      <p aria-live="polite">
-        {muted ? "🔇 Chạm vào màn hình để nghe tiếng chiêng" : hits ? "Chạm chiêng để gõ tiếp cho vui" : "Kéo xuống hoặc gõ chiêng để mở tranh"}
-      </p>
+      <p>Chạm chiêng để gõ tiếp cho vui</p>
     </>
   );
 }
