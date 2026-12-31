@@ -2,7 +2,19 @@
 import { useEffect, useRef, useState } from "react";
 import { CONFIG, CHAPTERS } from "@/lib/config";
 import { useEntries } from "@/lib/client";
-import { fx } from "@/lib/sound";
+import { fx, cheer } from "@/lib/sound";
+import Burst from "./Burst";
+
+// Câu hô khi khách tới mỗi hồi. Hồi 1 đã có chiêng.
+const SHOUTS = {
+  "tim-hieu": "Hoan hô! 👏",
+  "dam-ngo": "Dô ta! 🎉",
+  "an-hoi": "Yeahhh! 🥳",
+  "ruoc-dau": "Rước dâu nào! 🎊",
+  "tiec-cuoi": "Dzô! Dzô! 🍻",
+  "xuan-moi": "Chúc mừng năm mới! 🎆",
+};
+let lastCheer = 0; // cuộn nhanh qua nhiều hồi thì không reo chồng lên nhau
 
 function Countdown({ id }) {
   const date = CONFIG.dates[id];
@@ -49,7 +61,6 @@ export default function Chapter({ id, number, mc, countdown, children }) {
       ([entry]) => {
         if (entry.isIntersecting) {
           el.classList.add("shown");
-          fx("swish");
           seen.disconnect();
         }
       },
@@ -58,6 +69,26 @@ export default function Chapter({ id, number, mc, countdown, children }) {
     seen.observe(el);
     return () => seen.disconnect();
   }, []);
+
+  // Hồi lên tới quá nửa màn hình thì cả làng hoan hô, mỗi hồi một lần.
+  const [cheered, setCheered] = useState(false);
+  useEffect(() => {
+    if (!SHOUTS[id]) return;
+    const reached = new IntersectionObserver(
+      ([entry]) => {
+        // Khách chưa chạm trang thì chưa phát được tiếng, để dành lần sau.
+        const allowed = navigator.userActivation?.hasBeenActive ?? true;
+        if (!entry.isIntersecting || !allowed || Date.now() - lastCheer < 1200) return;
+        lastCheer = Date.now();
+        cheer(number);
+        setCheered(true);
+        reached.disconnect();
+      },
+      { rootMargin: "0px 0px -45% 0px" }
+    );
+    reached.observe(ref.current);
+    return () => reached.disconnect();
+  }, [id, number]);
 
   return (
     <section id={id} ref={ref} className="chapter">
@@ -71,6 +102,12 @@ export default function Chapter({ id, number, mc, countdown, children }) {
       )}
       {children}
       <Diary id={id} />
+      {cheered && (
+        <>
+          <Burst icons={["👏", "🎉", "🎊", "🌸", "✨"]} />
+          <b className="shout">{SHOUTS[id]}</b>
+        </>
+      )}
     </section>
   );
 }

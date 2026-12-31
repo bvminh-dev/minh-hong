@@ -4,7 +4,7 @@ import Art from "./Art";
 import Burst from "./Burst";
 import Poke from "./Poke";
 import { OPEN_EVENT } from "./Cover";
-import { GONG_BEATS, gongSound, isMuted, vibrate, fx, shake } from "@/lib/sound";
+import { GONG_BEATS, gongSound, isMuted, vibrate, fx, shake, cheer } from "@/lib/sound";
 
 const GONG_WORDS = ["Keng!", "Keng keng!", "KENGGG! 🎉"];
 
@@ -58,8 +58,16 @@ export function Opening() {
 
   // Mở bìa thiệp là chiêng tự gõ, tranh tự bung.
   useEffect(() => {
-    addEventListener(OPEN_EVENT, strike);
-    return () => removeEventListener(OPEN_EVENT, strike);
+    let timer;
+    const welcome = () => {
+      strike();
+      timer = setTimeout(cheer, 1800); // chiêng xong thì cả làng reo
+    };
+    addEventListener(OPEN_EVENT, welcome);
+    return () => {
+      removeEventListener(OPEN_EVENT, welcome);
+      clearTimeout(timer);
+    };
   }, [strike]);
 
   return (
