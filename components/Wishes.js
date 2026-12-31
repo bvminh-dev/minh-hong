@@ -3,6 +3,7 @@ import { useState } from "react";
 import Art from "./Art";
 import { api, useEntries } from "@/lib/client";
 import { GIFTS } from "@/lib/config";
+import { fx } from "@/lib/sound";
 
 export default function Wishes() {
   const { list, error, reload } = useEntries("type=wish");
@@ -22,6 +23,8 @@ export default function Wishes() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: "wish", ...form }),
       });
+      fx("happy", [60, 50, 150]);
+      [700, 1300, 1900].forEach((ms) => setTimeout(() => fx("squeak"), ms)); // chuột chạy qua
       setRunner({ id: Date.now(), icon: GIFTS[form.gift].split(" ")[0] });
       setForm({ ...form, message: "" });
       setStatus("Chuột đã đội lễ đi rồi. Cảm ơn bạn!");
@@ -38,7 +41,10 @@ export default function Wishes() {
       <form onSubmit={send}>
         <input placeholder="Tên của bạn" value={form.name} onChange={set("name")} maxLength={40} required />
         <textarea placeholder="Lời chúc" value={form.message} onChange={set("message")} maxLength={300} rows={3} required />
-        <select value={form.gift} onChange={set("gift")} aria-label="Lễ vật">
+        <select value={form.gift} onChange={(e) => {
+          set("gift")(e);
+          fx("ting", 25);
+        }} aria-label="Lễ vật">
           {Object.entries(GIFTS).map(([value, label]) => (
             <option key={value} value={value}>{label}</option>
           ))}

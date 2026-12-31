@@ -1,5 +1,6 @@
 import { Baloo_2 } from "next/font/google";
 import Link from "next/link";
+import SoundToggle from "@/components/SoundToggle";
 import "./globals.css";
 
 const font = Baloo_2({ subsets: ["latin", "vietnamese"], weight: ["400", "600", "800"] });
@@ -19,6 +20,7 @@ export default function RootLayout({ children }) {
           <Link href="/">📜 Cuộn tranh</Link>
           <Link href="/photobooth">📷 Photobooth</Link>
           <Link href="/album">🖼️ Album</Link>
+          <SoundToggle />
         </nav>
         {children}
       </body>

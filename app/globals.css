@@ -92,10 +92,22 @@ form > * + * { margin-top: 10px; }
 .gong .struck .disc { animation: ring 0.9s 0.18s ease-out; }
 .boong { position: absolute; left: -24px; top: 0; color: var(--red); font-weight: 800; white-space: nowrap; opacity: 0; animation: boong 1.2s 0.18s ease-out; }
 .cover { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 16px; overflow-y: auto; font: inherit; color: var(--ink); cursor: pointer; border: 0; background: var(--red) radial-gradient(#f2b63255 2px, transparent 2px) 0 0 / 24px 24px; }
+/* Safari trên iPhone không cho lớp fixed phủ xuống dưới thanh địa chỉ.
+   Nên khi đang đậy bìa: nhuộm đỏ cả nền trang và giấu nội dung phía sau, để không lộ gì. */
+body:has(.cover) { background: var(--red) radial-gradient(#f2b63255 2px, transparent 2px) 0 0 / 24px 24px; }
+body:has(.cover) nav, body:has(.cover) main > :not(.cover) { visibility: hidden; }
+body:has(.cover) .cover { background: transparent; }
 .cover-card { display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(100%, 360px); padding: 24px 16px; background: var(--card); border: 6px double var(--gold); border-radius: 24px; animation: pop 0.5s; }
 .cover-card strong { color: var(--red); font-size: 2.2rem; font-weight: 800; }
 .cover-card .couple { width: 100%; }
 .cover-card .btn { animation: bob 1.2s ease-in-out infinite; }
+.sound-toggle { background: none; border: 0; cursor: pointer; font-size: 1.2rem; padding: 0 4px; }
+.poke { background: none; border: 0; cursor: pointer; font: inherit; }
+.couple .poke { width: 38%; max-width: 170px; }
+.couple .poke .art { width: 100%; max-width: none; }
+button.mc { display: block; width: 100%; font: inherit; color: inherit; cursor: pointer; }
+.chapter { position: relative; }
+.walker { background: none; border: 0; cursor: pointer; font-family: inherit; color: inherit; }
 .holes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .hole { height: 120px; display: grid; place-items: center; background: #e8d3ae; border: 3px solid var(--ink); border-radius: 18px; cursor: pointer; font-size: 2.2rem; touch-action: manipulation; }
 .hole .art { width: 80px; animation: pop 0.2s; }

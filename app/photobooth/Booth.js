@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { characterSvg, stickerSvg, STICKERS } from "@/lib/art";
 import { FRAMES, drawFrame } from "@/lib/frames";
 import { api, loadImage, svgImage } from "@/lib/client";
+import { fx } from "@/lib/sound";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -226,10 +227,12 @@ export default function Booth() {
     while (taken.length < need && stream.current) {
       for (let i = 3; i > 0; i--) {
         setCount(i);
+        fx("beep", 30);
         await wait(1000);
       }
       setCount(0);
       if (!stream.current || !video.current?.videoWidth) break;
+      fx("shutter", 100);
       taken = [...taken, grabFrame(document.createElement("canvas"))];
       setShots(taken);
       await wait(600);
@@ -258,6 +261,7 @@ export default function Booth() {
     const size = kind === "chu-hy" ? w * 0.18 : w * 0.34;
     setStickers([...stickers, { id, kind, x: w / 2, y: h * (0.22 + (stickers.length % 5) * 0.13), size }]);
     setSelected(id);
+    fx("pop", 30);
   }
 
   function point(e) {

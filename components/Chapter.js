@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CONFIG, CHAPTERS } from "@/lib/config";
 import { useEntries } from "@/lib/client";
+import { fx } from "@/lib/sound";
 
 function Countdown({ id }) {
   const date = CONFIG.dates[id];
@@ -48,6 +49,7 @@ export default function Chapter({ id, number, mc, countdown, children }) {
       ([entry]) => {
         if (entry.isIntersecting) {
           el.classList.add("shown");
+          fx("swish");
           seen.disconnect();
         }
       },
@@ -62,7 +64,11 @@ export default function Chapter({ id, number, mc, countdown, children }) {
       <p className="chapter-no">Hồi {number}</p>
       <h2>{CHAPTERS[id]}</h2>
       {countdown && <Countdown id={id} />}
-      {mc && <p className="mc">🐷 “{mc}”</p>}
+      {mc && (
+        <button type="button" className="mc" onClick={() => fx("oink", [40, 60, 40])}>
+          🐷 “{mc}”
+        </button>
+      )}
       {children}
       <Diary id={id} />
     </section>

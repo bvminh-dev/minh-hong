@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { api, useEntries } from "@/lib/client";
-import { playCrackers } from "@/lib/sound";
+import { fx } from "@/lib/sound";
 import { QUE } from "@/lib/que";
 
 export function Fortune() {
@@ -16,11 +16,12 @@ export function Fortune() {
     busy.current = true;
     setQue(null);
     setShaking(true);
-    navigator.vibrate?.([60, 40, 60]);
+    fx("rattle", [40, 60, 40, 60, 40, 60, 40, 60, 40]);
     setTimeout(() => {
       setQue(QUE[Math.floor(Math.random() * QUE.length)]);
       setShaking(false);
       busy.current = false;
+      fx("chime", 250);
     }, 1400);
   }
 
@@ -83,7 +84,7 @@ export function WishTree() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: "dream", ...form }),
       });
-      playCrackers();
+      fx("chime", [60, 50, 150]);
       setStatus(form.private ? "Đã cất kín điều ước của bạn 🤫" : "Đã treo lên cây nêu 🏮");
       setForm({ ...form, message: "" });
       reload();
@@ -99,7 +100,7 @@ export function WishTree() {
       <div className="tree">
         {list?.map((d, i) => (
           <details key={d.id} className="lantern" style={{ animationDelay: `${(i % 7) * -0.4}s` }}>
-            <summary>🏮 {d.name}</summary>
+            <summary onClick={() => fx("ting", 30)}>🏮 {d.name}</summary>
             <p>{d.message}</p>
           </details>
         ))}
