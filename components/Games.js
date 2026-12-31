@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Art from "./Art";
 import { OPEN_EVENT } from "./Cover";
-import { GONG_BEATS, playGong, playHorn, playCrackers } from "@/lib/sound";
+import { GONG_BEATS, gongSound, playHorn, playCrackers } from "@/lib/sound";
 
 const GONG_WORDS = ["Keng!", "Keng keng!", "KENGGG! 🎉"];
 
@@ -12,27 +12,45 @@ export function Opening() {
   const [open, setOpen] = useState(() => unrolled);
   const [hits, setHits] = useState(0);
   const [beat, setBeat] = useState(0);
-  const timers = useRef([]);
-  const soundUntil = useRef(0);
+  const frame = useRef(0);
+  const busyUntil = useRef(0);
 
   const strike = useCallback(() => {
-    if (Date.now() < soundUntil.current) return; // đang kêu dở thì không chồng thêm
-    playGong(0.18); // chờ dùi chạm mặt chiêng
-    soundUntil.current = Date.now() + 2000;
-    setHits((n) => n + 1);
+    if (Date.now() < busyUntil.current) return; // đang kêu dở thì không chồng thêm
+    busyUntil.current = Date.now() + 2000;
     unrolled = true;
     setOpen(true);
-    timers.current.forEach(clearTimeout);
-    setBeat(0);
-    timers.current = GONG_BEATS.slice(1).map((time, i) =>
-      setTimeout(() => {
-        setBeat(i + 1);
-        setHits((n) => n + 1);
-      }, time * 1000)
+
+    // Dùi và chữ chạy theo đúng thời gian của tiếng đang phát, loa khởi động chậm thì hình cũng chờ.
+    const follow = (clock) => {
+      let next = 0;
+      const tick = () => {
+        while (next < GONG_BEATS.length && clock() >= GONG_BEATS[next]) {
+          setBeat(next++);
+          setHits((n) => n + 1);
+        }
+        if (next < GONG_BEATS.length) frame.current = requestAnimationFrame(tick);
+      };
+      cancelAnimationFrame(frame.current);
+      tick();
+    };
+
+    const sound = gongSound();
+    sound.currentTime = 0;
+    // play() phải được gọi ngay trong cú chạm.
+    sound.play().then(
+      () => follow(() => sound.currentTime),
+      () => {
+        const start = performance.now(); // bị chặn tiếng thì vẫn gõ bằng hình
+        follow(() => (performance.now() - start) / 1000);
+      }
     );
   }, []);
 
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  useEffect(() => {
+    gongSound(); // tải sẵn file chiêng
+    return () => cancelAnimationFrame(frame.current);
+  }, []);
 
   // Mở bìa thiệp là chiêng tự gõ, tranh tự bung.
   useEffect(() => {
